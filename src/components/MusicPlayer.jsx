@@ -5,19 +5,27 @@ export default function MusicPlayer() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [showFloating, setShowFloating] = useState(false)
   const audioRef = useRef(null)
+  
+  // NUEVO: Referencia para recordar si la música estaba sonando antes de cambiar de app
+  const wasPlaying = useRef(false)
+
+  // Sincronizamos wasPlaying con el estado actual
+  useEffect(() => {
+    wasPlaying.current = isPlaying
+  }, [isPlaying])
 
   useEffect(() => {
-    // TRUCO DE AUTOPLAY: Intenta reproducir al primer toque o scroll
+    // 1. TRUCO DE AUTOPLAY: Intenta reproducir al primer toque o scroll
     const playMusicOnInteraction = () => {
       if (audioRef.current && audioRef.current.paused) {
         audioRef.current.play().then(() => {
           setIsPlaying(true)
-          // Una vez que suena, quitamos los "escuchadores" para no sobrecargar
+          // Una vez que suena, quitamos los "escuchadores"
           window.removeEventListener("scroll", playMusicOnInteraction)
           window.removeEventListener("click", playMusicOnInteraction)
           window.removeEventListener("touchstart", playMusicOnInteraction)
         }).catch(() => {
-          // Si el navegador aún lo bloquea, no hace nada y espera al siguiente toque
+          // Si el navegador aún lo bloquea, no hace nada
         })
       }
     }
@@ -27,7 +35,7 @@ export default function MusicPlayer() {
     window.addEventListener("click", playMusicOnInteraction, { once: true })
     window.addEventListener("touchstart", playMusicOnInteraction, { once: true })
 
-    // Lógica para mostrar el botón flotante al bajar (100vh + 150px)
+    // 2. Lógica para mostrar el botón flotante al bajar
     const handleScroll = () => {
       if (window.scrollY > window.innerHeight + 150) {
         setShowFloating(true)
@@ -37,11 +45,31 @@ export default function MusicPlayer() {
     }
     window.addEventListener("scroll", handleScroll)
 
+    // 3. NUEVO: Lógica inteligente de visibilidad (Cambio de app / Bloqueo)
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        // El usuario se fue a otra app, cambió de pestaña o bloqueó el celular
+        if (audioRef.current) {
+          audioRef.current.pause()
+        }
+      } else {
+        // El usuario regresó a la invitación
+        if (wasPlaying.current && audioRef.current) {
+          audioRef.current.play().catch(() => {
+            // Manejo silencioso por si el navegador bloquea el auto-play al regresar
+          })
+        }
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+
+    // LIMPIEZA DE EVENTOS
     return () => {
       window.removeEventListener("scroll", playMusicOnInteraction)
       window.removeEventListener("click", playMusicOnInteraction)
       window.removeEventListener("touchstart", playMusicOnInteraction)
       window.removeEventListener("scroll", handleScroll)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
   }, [])
 
@@ -58,8 +86,8 @@ export default function MusicPlayer() {
     <div className="flex flex-col items-center w-full z-50">
       <audio ref={audioRef} src="/musica.mp3" loop />
 
-      {/* MENSAJE ARREGLADO (Ahora pertenece a este contenedor, nunca se tapará) */}
-      <span className="text-[9px] tracking-[3px] uppercase text-blueSoft/70 mb-3 italic">
+      {/* MENSAJE ARREGLADO */}
+      <span className="text-[9px] tracking-[3px] uppercase text-blueSoft/70 mb-3 italic text-center px-4">
         Controla la música de fondo aquí
       </span>
 
